@@ -1,6 +1,6 @@
 # deckrail
 
-A Slack-style sidebar for running many [Claude Code](https://claude.com/claude-code) sessions in one terminal window.
+An open-source, unofficial terminal client for [Claude Code](https://claude.com/claude-code). All your sessions in one window, in a Slack-style sidebar you can theme and rearrange.
 
 ![deckrail with several sessions open](docs/screenshot.svg)
 
@@ -27,6 +27,12 @@ pipx install git+https://github.com/neuropathogens/deckrail
 ```
 
 Then run `deckrail` in your project folder. New sessions start in the folder you ran it from.
+
+To try it first without installing it, if you have [uv](https://docs.astral.sh/uv/):
+
+```sh
+uvx --from git+https://github.com/neuropathogens/deckrail deckrail
+```
 
 ### Windows (beta)
 
