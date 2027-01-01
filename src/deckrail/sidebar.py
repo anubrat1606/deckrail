@@ -7,7 +7,7 @@ import threading
 import time
 import unicodedata
 
-from deckrail import claude, terminals, tmux
+from deckrail import claude, terminals, tmux, windows
 from deckrail.claude import NEEDS_YOU, WORKING
 from deckrail.settings import PERMISSIONS, WIDTHS, Settings
 
@@ -55,21 +55,24 @@ if tmux.WINDOWS:
     HELP = [(title, [t.replace("⌥", "Alt+") for t in lines]) for title, lines in HELP]
 SETTINGS = [("title", "Name"), ("theme", "Theme"), ("permissions", "New session permissions"),
             ("width", "Width"), ("hints", "Key hints"), ("branch", "Git branch")]
-if sys.platform in ("darwin", "linux"):
+if sys.platform in ("darwin", "linux", "win32"):
     SETTINGS.append(("notifications", "Desktop notifications"))
 
 
 def notify(name, waiting):
     """Keep names out of the script and slow or missing helpers out of the refresh loop."""
     text = ("Waiting for you: " if waiting else "Finished: ") + name.replace("\0", "")
+    helper = tmux.run
     if sys.platform == "darwin":
         script = 'on run argv\ndisplay notification (item 1 of argv) with title "deckrail"\nend run'
         command = ("osascript", "-e", script, text)
     elif sys.platform == "linux":
         command = ("notify-send", "--", "deckrail", html.escape(text, quote=False))
+    elif sys.platform == "win32":
+        helper, command = windows.toast, ("deckrail", text)
     else:
         return
-    threading.Thread(target=tmux.run, args=command, daemon=True).start()
+    threading.Thread(target=helper, args=command, daemon=True).start()
 
 
 def shortcut_key(c):

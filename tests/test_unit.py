@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -1182,8 +1183,58 @@ class Notifications(unittest.TestCase):
                     with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError):
                         worker.call_args.kwargs["target"](*args)
 
+    def toast(self, name, **run):
+        """Notify as on Windows. Returns the command for PowerShell, which is mocked, and its options."""
+        with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(os.environ, SystemRoot=r"D:\Windows"), \
+                mock.patch("threading.Thread") as worker, mock.patch.object(subprocess, "run", **run) as started:
+            sidebar.notify(name, True)
+            worker.return_value.start.assert_called_once_with()
+            started.assert_not_called()  # that is up to the thread, so the sidebar never waits for it
+            worker.call_args.kwargs["target"](*worker.call_args.kwargs["args"])
+        started.assert_called_once()
+        return started.call_args[0][0], started.call_args[1]
+
+    def test_windows_setting_is_there(self):
+        self.assertIn(("notifications", "Desktop notifications"), sidebar.SETTINGS)
+
+    def test_windows_gets_the_name_only_through_the_environment(self):
+        name = '"two" \'words\' $(calc) `calc` %PATH% <b>&amp;]]> ; calc\n-File x.ps1 \u65e5\U0001f680' + "x" * 500
+        command, options = self.toast(name)
+        self.assertEqual(command, [r"D:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+                                   "-NoProfile", "-NonInteractive", "-Command", windows.TOAST])
+        self.assertEqual(options["env"]["DECKRAIL_TITLE"], "deckrail")
+        self.assertEqual(options["env"]["DECKRAIL_TEXT"], "Waiting for you: " + name)
+        self.assertEqual(options["creationflags"], 0x08000000)  # CREATE_NO_WINDOW
+        self.assertEqual({options[s] for s in ("stdin", "stdout", "stderr")}, {subprocess.DEVNULL})
+        self.assertEqual(options["timeout"], 10)
+
+    def test_windows_drops_characters_that_xml_does_not_allow(self):
+        _, options = self.toast("a\0b\x1b[31mc\x07\ud83d\uffff\td\n\U0001f680")
+        self.assertEqual(options["env"]["DECKRAIL_TEXT"], "Waiting for you: ab[31mc\td\n\U0001f680")
+
+    def test_windows_ignores_a_missing_or_hanging_powershell(self):
+        for error in FileNotFoundError(), PermissionError(), subprocess.TimeoutExpired("powershell.exe", 10):
+            with self.subTest(error=error):
+                self.toast("Build", side_effect=error)
+                self.assertFalse(windows.one_toast.locked())
+
+    def test_windows_starts_one_powershell_at_a_time(self):
+        running, most = [], []
+        def run(*args, **options):
+            running.append(1)
+            most.append(len(running))
+            time.sleep(0.02)
+            running.pop()
+        with mock.patch.object(subprocess, "run", run):
+            threads = [threading.Thread(target=windows.toast, args=("deckrail", str(n))) for n in range(3)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(most, [1, 1, 1])
+
     def test_no_helper_on_unsupported_platforms(self):
-        with mock.patch.object(sys, "platform", "win32"), mock.patch("threading.Thread") as worker:
+        with mock.patch.object(sys, "platform", "freebsd14"), mock.patch("threading.Thread") as worker:
             sidebar.notify("Build", False)
             worker.assert_not_called()
 
