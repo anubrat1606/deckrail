@@ -79,6 +79,7 @@ In the sidebar:
 | `r` | resume an earlier session |
 | `s` | open a shell |
 | `e` / `x` | rename / close |
+| `w` | open the next session waiting for you, or else unread |
 | `u` | mark the selected session unread |
 | `c` | set or clear a session's color or emoji mark |
 | `*` | star, which moves it to the top |
